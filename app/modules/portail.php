@@ -104,11 +104,16 @@ function module_portail(): array
         ALTER TABLE m_portail_partages ADD COLUMN profil TEXT NOT NULL DEFAULT '';
         ALTER TABLE m_portail_partages ADD COLUMN choix TEXT NOT NULL DEFAULT '';
         SQL,
+      // Langue de l'espace de chaque client (« fr » par défaut ; « es » pour le Consulat de Colombie)
+      8 => <<<'SQL'
+        CREATE TABLE IF NOT EXISTS m_portail_options (client_id INTEGER PRIMARY KEY, langue TEXT NOT NULL DEFAULT 'fr', maj TEXT NOT NULL DEFAULT '');
+        SQL,
     ],
     'admin' => [
       'clients' => ['methode' => 'GET', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_clients'],
       'partages' => ['methode' => 'GET', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_partages'],
       'partage.enregistrer' => ['methode' => 'POST', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_partage'],
+      'langue' => ['methode' => 'POST', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_langue'],
       'depots' => ['methode' => 'GET', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_depots'],
       'depot' => ['methode' => 'GET', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_depot'],
       'fil' => ['methode' => 'GET', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_fil'],
@@ -273,7 +278,39 @@ function mod_portail_alerter(int $clientId, string $sujet, string $quoi, string 
   $st->execute([$clientId]);
   $email = (string)$st->fetchColumn();
   if ($email === '') return;
+  if (mod_portail_langue($clientId) === 'es') {
+    envoyer_mail(strtr($sujet, MOD_PORTAIL_ES_MAILS), 'Buenos días,' . "\n\n" . strtr($quoi, MOD_PORTAIL_ES_MAILS) . " en su espacio de cliente.\n\nAbrir su espacio: https://bdasecurite.com/espace-client#/$ancre\n\nBDA Security Group — 06 11 67 86 25", BDA_EMAIL, $email);
+    return;
+  }
   envoyer_mail($sujet, "Bonjour,\n\n$quoi dans votre espace client.\n\nOuvrir votre espace : https://bdasecurite.com/espace-client#/$ancre\n\nBDA Security Group — 06 11 67 86 25", BDA_EMAIL, $email);
+}
+// Langue de l'espace d'un client : « es » ou « fr »
+function mod_portail_langue(int $clientId): string
+{
+  try {
+    $st = db()->prepare('SELECT langue FROM m_portail_options WHERE client_id = ?');
+    $st->execute([$clientId]);
+    return (string)$st->fetchColumn() === 'es' ? 'es' : 'fr';
+  } catch (Throwable $e) { return 'fr'; }
+}
+// Les e-mails envoyés à un client hispanophone (sujets et phrases connus)
+const MOD_PORTAIL_ES_MAILS = ['Nouveau message de BDA Security Group' => 'Nuevo mensaje de BDA Security Group', 'BDA Security Group vous a écrit' => 'BDA Security Group le ha escrito',
+  ' (avec un document)' => ' (con un documento)', 'Votre demande avance' => 'Su solicitud avanza', 'Votre demande « ' => 'Su solicitud « ', ' » est maintenant : ' => ' » está ahora: ',
+  'Demande de renfort' => 'Solicitud de refuerzo', 'Modification du planning' => 'Cambio de horario', 'Problème signalé' => 'Problema reportado', 'Question sur une facture' => 'Pregunta sobre una factura',
+  'Demande de document' => 'Solicitud de documento', 'prise en charge' => 'en curso', 'faite' => 'realizada', 'reçue' => 'recibida',
+  'Votre rapport mensuel ' => 'Su informe mensual ', 'Le rapport mensuel de prestation ' => 'El informe mensual de servicio ', ' est disponible' => ' está disponible',
+  'Nouveau document disponible' => 'Nuevo documento disponible', 'Un nouveau document est disponible' => 'Hay un nuevo documento disponible',
+  'janvier' => 'enero', 'février' => 'febrero', 'mars' => 'marzo', 'avril' => 'abril', 'mai' => 'mayo', 'juin' => 'junio', 'juillet' => 'julio', 'août' => 'agosto',
+  'septembre' => 'septiembre', 'octobre' => 'octubre', 'novembre' => 'noviembre', 'décembre' => 'diciembre'];
+function mod_portail_adm_langue(): void
+{
+  $b = corps();
+  $cid = (int)($b['client_id'] ?? 0);
+  $nom = mod_portail_nom_client($cid);
+  $langue = ($b['langue'] ?? '') === 'es' ? 'es' : 'fr';
+  db()->prepare('INSERT INTO m_portail_options (client_id, langue, maj) VALUES (?, ?, ?) ON CONFLICT(client_id) DO UPDATE SET langue = excluded.langue, maj = excluded.maj')->execute([$cid, $langue, maintenant()]);
+  journal('equipe', "Espace client de $nom : langue " . ($langue === 'es' ? 'espagnole' : 'française'));
+  repondre(['ok' => true, 'langue' => $langue]);
 }
 // Partages d'un client : [agent_id => ['visible' => bool, 'docs' => [ids], 'role' => 'equipe'|'candidat', 'note' => texte]]
 function mod_portail_partages(int $clientId): array
@@ -634,7 +671,7 @@ function mod_portail_adm_partages(): void
   }
   // les agents du site d'abord, puis ceux déjà visibles, puis les autres
   usort($agents, fn ($x, $y) => [!$x['affecte'], !$x['visible'], !$x['actif'], $x['nom']] <=> [!$y['affecte'], !$y['visible'], !$y['actif'], $y['nom']]);
-  repondre(['ok' => true, 'client' => ['id' => $cid, 'nom' => (string)$client['nom']], 'sites' => count($sites), 'agents' => $agents]);
+  repondre(['ok' => true, 'client' => ['id' => $cid, 'nom' => (string)$client['nom'], 'langue' => mod_portail_langue($cid)], 'sites' => count($sites), 'agents' => $agents]);
 }
 function mod_portail_adm_partage(): void
 {

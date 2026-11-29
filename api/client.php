@@ -150,7 +150,10 @@ try {
       $nl->execute([$c['client_id']]);
       $pl = db()->prepare("SELECT id, titre, periode, taille, cree, vu FROM envois_clients WHERE client_id = ? ORDER BY periode DESC, id DESC");
       $pl->execute([$c['client_id']]);
-      repondre(['ok' => true, 'client' => ['nom' => $c['nom'], 'adresse' => $c['adresse'], 'tel' => $c['tel'], 'email' => $c['email']],
+      // langue de l'espace (réglée dans l'admin, module Espace client) : « es » pour un client hispanophone
+      $langue = 'fr';
+      try { $lg = db()->prepare('SELECT langue FROM m_portail_options WHERE client_id = ?'); $lg->execute([$c['client_id']]); $langue = (string)$lg->fetchColumn() === 'es' ? 'es' : 'fr'; } catch (Throwable $e) { /* module pas encore installé */ }
+      repondre(['ok' => true, 'client' => ['nom' => $c['nom'], 'adresse' => $c['adresse'], 'tel' => $c['tel'], 'email' => $c['email'], 'langue' => $langue],
         'devis' => array_values(array_filter($docs, fn($d) => $d['type'] === 'devis')),
         'factures' => array_values(array_filter($docs, fn($d) => $d['type'] === 'facture')),
         'plannings' => $pl->fetchAll(),

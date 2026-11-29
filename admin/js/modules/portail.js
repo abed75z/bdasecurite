@@ -193,7 +193,11 @@ async function pageClient(ctx, id) {
   if (!ctx.actuel()) return;
   const recharger = () => pageClient(ctx, id);
   ctx.titre(`Espace client · ${p.client.nom}`);
-  ctx.actions(h('a', { class: 'btn btn--ghost', href: `#/messages/${id}` }, icone('message'), h('span', null, 'Messages')),
+  // langue de l'espace pour ce client seulement (ex. espagnol pour le Consulat de Colombie)
+  const langue = h('select', { class: 'input input--mini', 'aria-label': 'Langue de l’espace client', title: 'Langue de l’espace client', onchange: async () => {
+    try { const r = await api('mod.portail.langue', { client_id: id, langue: langue.value }); toast(`Espace de ${p.client.nom} : ${r.langue === 'es' ? 'en espagnol' : 'en français'}.`); } catch (e) { erreur(e); }
+  } }, h('option', { value: 'fr', selected: p.client.langue !== 'es' }, 'Espace en français'), h('option', { value: 'es', selected: p.client.langue === 'es' }, 'Espace en espagnol'));
+  ctx.actions(langue, h('a', { class: 'btn btn--ghost', href: `#/messages/${id}` }, icone('message'), h('span', null, 'Messages')),
     h('button', { class: 'btn btn--gold', type: 'button', onclick: async () => { if (await deposer(id, b.types)) recharger(); } }, icone('plus'), h('span', null, 'Déposer un document')));
   const visibles = p.agents.filter((a) => a.visible).length;
 

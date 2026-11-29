@@ -187,7 +187,16 @@ async function chargerCentre(frais) {
 const oublierCentre = () => { etat.centreT = 0; };
 
 /* ---------- Démarrage ---------- */
+// Langue de l'espace : un client réglé en « es » dans l'admin (Consulat de Colombie) voit le portail en espagnol ; les autres restent en français
+let espagnol = null;
+async function appliquerLangue(langue) {
+  try { localStorage.setItem('ec-langue', langue === 'es' ? 'es' : 'fr'); } catch (e) { /* stockage indisponible */ }
+  if (langue !== 'es') { if (espagnol) location.reload(); return; }
+  if (!espagnol) espagnol = import('./espace-client-es.js?v=2').then((m) => m.installer({ MOIS, MOIS_COURTS, JOURS })).catch(() => {});
+  await espagnol;
+}
 async function demarrer() {
+  try { if (localStorage.getItem('ec-langue') === 'es') await appliquerLangue('es'); } catch (e) { /* stockage indisponible */ }
   const jeton = (location.hash.match(/invitation=([a-f0-9]{48})/) || [])[1];
   let s;
   try { s = await api('session'); } catch (e) { return racine.replaceChildren(h('p', { class: 'ec-message' }, e.message)); }
@@ -245,6 +254,7 @@ async function ouvrir() {
   let t;
   try { t = await api('tableau'); } catch (e) { return; }
   etat.client = t.client;
+  await appliquerLangue(t.client.langue);
   etat.nonLus = t.messagesNonLus;
   document.body.classList.add('ec--app');
   if (!voile) {

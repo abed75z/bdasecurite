@@ -61,6 +61,8 @@ function apercu(c) {
   if (!c) return [];
   if (c.err) return ['?'];
   if (c.code) return [c.code];
+  // plusieurs créneaux le même jour (matin + après-midi) : chaque horaire est affiché, séparé par un trait
+  if (c.plages) return c.plages.flatMap((p, i) => [...(i ? [h('span', { class: 'plan-sep', 'aria-hidden': 'true' })] : []), ...apercu(p)]);
   if (c.duree != null) return [fmtHeures(c.duree / 60, true)];
   return [fmtH(c.debut), h('br'), fmtH(c.fin)];
 }

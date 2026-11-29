@@ -172,7 +172,7 @@ function mod_portail_dossier(string $sous): string
   if (!is_dir($d) && !@mkdir($d, 0700, true)) throw new RuntimeException('Espace de stockage indisponible.');
   return $d;
 }
-// « PETIT Yanis » → « Yanis P. » : le client ne voit jamais le nom de famille complet
+// « PETIT Yanis » → « Yanis PETIT » : prénom puis nom de famille complet (demande du 29/11/2026 : le client voit le nom de famille)
 function mod_portail_nom_court(string $nom): string
 {
   $mots = preg_split('/\s+/', trim($nom)) ?: [];
@@ -183,8 +183,7 @@ function mod_portail_nom_court(string $nom): string
   }
   if (!$prenoms) { $prenoms = array_slice($mots, -1); $famille = array_slice($mots, 0, -1); }
   $prenom = mb_convert_case(mb_strtolower(implode(' ', $prenoms)), MB_CASE_TITLE);
-  $initiale = $famille ? mb_strtoupper(mb_substr($famille[0], 0, 1)) . '.' : '';
-  return trim("$prenom $initiale") ?: 'Agent';
+  return trim($prenom . ' ' . mb_strtoupper(implode(' ', $famille))) ?: 'Agent';
 }
 function mod_portail_qualif(string $poste): string
 {

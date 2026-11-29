@@ -64,15 +64,15 @@ function mod_journal_jour(mixed $v): string
   $j = (string)($v ?? '');
   return preg_match('/^\d{4}-\d{2}-\d{2}$/', $j) && $j <= date('Y-m-d') ? $j : date('Y-m-d');
 }
-// « PETIT Yanis » / « Yanis PETIT » → « Yanis P. » (le client ne voit jamais le nom complet)
+// « PETIT Yanis » / « Yanis PETIT » → « Yanis PETIT » : prénom puis nom de famille complet (demande du 29/11/2026)
 function mod_journal_nom_court(string $nom): string
 {
   $mots = preg_split('/\s+/', trim($nom)) ?: [];
   $prenoms = array_filter($mots, fn ($m) => mb_strtoupper($m) !== $m);
   $noms = array_filter($mots, fn ($m) => mb_strtoupper($m) === $m);
   $prenom = $prenoms ? implode(' ', $prenoms) : ($mots[0] ?? '');
-  $nomFamille = $noms ? reset($noms) : (count($mots) > 1 ? end($mots) : '');
-  return trim($prenom . ($nomFamille !== '' && $nomFamille !== $prenom ? ' ' . mb_substr($nomFamille, 0, 1) . '.' : ''));
+  $nomFamille = $noms ? implode(' ', $noms) : (count($mots) > 1 ? end($mots) : '');
+  return trim($prenom . ($nomFamille !== '' && $nomFamille !== $prenom ? ' ' . mb_strtoupper($nomFamille) : ''));
 }
 function mod_journal_reglages(int $siteId): array
 {

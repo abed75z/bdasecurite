@@ -127,6 +127,7 @@
 .plan .cell input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; color: transparent; text-align: center; font: 600 9pt "Inter", sans-serif; padding: 0 4px; outline: none; cursor: text; caret-color: var(--encre); }
 .plan .cell input:focus { left: 50%; width: 104px; transform: translateX(-50%); z-index: 5; color: var(--encre); background: #fff; border-radius: 6px; box-shadow: 0 0 0 2px var(--or), 0 8px 20px -8px rgba(0, 0, 0, 0.45); }
 .plan .cell .pv { display: block; font-size: 7.2pt; font-weight: 600; line-height: 1.15; pointer-events: none; }
+.plan .cell .pv .plan-sep { display: block; width: 60%; height: 0; margin: 1.2mm auto; border-top: 0.25mm solid rgba(169, 132, 73, 0.55); }
 .plan .cell.has { background-image: linear-gradient(rgba(169, 132, 73, 0.2), rgba(169, 132, 73, 0.2)); }
 .plan .cell.code .pv { color: var(--gris); font-weight: 500; }
 .plan .cell.bad .pv { color: #e5484d; }

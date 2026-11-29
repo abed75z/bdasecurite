@@ -99,6 +99,11 @@ function module_portail(): array
       6 => <<<'SQL'
         CREATE TABLE IF NOT EXISTS m_portail_corbeille (id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL, quoi TEXT NOT NULL, donnees TEXT NOT NULL, par TEXT NOT NULL DEFAULT '', quand TEXT NOT NULL);
         SQL,
+      // Candidats proposés : profil présenté au client (langues, cartes, expérience) et son choix « je souhaite le rencontrer »
+      7 => <<<'SQL'
+        ALTER TABLE m_portail_partages ADD COLUMN profil TEXT NOT NULL DEFAULT '';
+        ALTER TABLE m_portail_partages ADD COLUMN choix TEXT NOT NULL DEFAULT '';
+        SQL,
     ],
     'admin' => [
       'clients' => ['methode' => 'GET', 'roles' => ['admin', 'manager'], 'fn' => 'mod_portail_adm_clients'],
@@ -134,6 +139,7 @@ function module_portail(): array
       'message.envoyer' => ['methode' => 'POST', 'fn' => 'mod_portail_cl_envoyer'],
       'piece' => ['methode' => 'GET', 'fn' => 'mod_portail_cl_piece'],
       'devis.signer' => ['methode' => 'POST', 'fn' => 'mod_portail_cl_signer'],
+      'candidat.choisir' => ['methode' => 'POST', 'fn' => 'mod_portail_cl_choisir'],
       'accord' => ['methode' => 'GET', 'fn' => 'mod_portail_cl_accord'],
       'tableau' => ['methode' => 'GET', 'fn' => 'mod_portail_cl_tableau'],
       'centre' => ['methode' => 'GET', 'fn' => 'mod_portail_cl_centre'],
@@ -273,11 +279,11 @@ function mod_portail_alerter(int $clientId, string $sujet, string $quoi, string 
 // Partages d'un client : [agent_id => ['visible' => bool, 'docs' => [ids], 'role' => 'equipe'|'candidat', 'note' => texte]]
 function mod_portail_partages(int $clientId): array
 {
-  $st = db()->prepare('SELECT agent_id, visible, docs, role, note FROM m_portail_partages WHERE client_id = ? ORDER BY maj, agent_id');
+  $st = db()->prepare('SELECT agent_id, visible, docs, role, note, profil, choix FROM m_portail_partages WHERE client_id = ? ORDER BY maj, agent_id');
   $st->execute([$clientId]);
   $out = [];
   foreach ($st->fetchAll() as $p) $out[(int)$p['agent_id']] = ['visible' => (int)$p['visible'] === 1, 'docs' => array_values(array_map('intval', json_decode((string)$p['docs'], true) ?: [])),
-    'role' => $p['role'] === 'candidat' ? 'candidat' : 'equipe', 'note' => (string)$p['note']];
+    'role' => $p['role'] === 'candidat' ? 'candidat' : 'equipe', 'note' => (string)$p['note'], 'profil' => (string)$p['profil'], 'choix' => (string)$p['choix']];
   return $out;
 }
 // Un candidat présenté au client n'est pas encore actif : son dossier reste visible tant que la direction le partage
@@ -390,13 +396,37 @@ function mod_portail_cl_equipe(): void
       'depuis' => $depuis,
       'heuresMois' => $sites && !$candidat ? mod_portail_heures_agent((int)$a['id'], $sites) : 0,
       'note' => $p['note'],
+      'profil' => $candidat ? $p['profil'] : '',
+      'choix' => $candidat ? $p['choix'] : '',
       'formations' => $formations,
       'docs' => $docs,
     ];
     if ($candidat) $candidats[] = $fiche;
     else $agents[] = $fiche;
   }
+  // les candidats que le client souhaite rencontrer d'abord
+  usort($candidats, fn ($x, $y) => [$x['choix'] === '', $x['nom']] <=> [$y['choix'] === '', $y['nom']]);
   repondre(['ok' => true, 'agents' => $agents, 'candidats' => $candidats, 'suivi' => [MOD_PORTAIL_INTERLOCUTEUR]]);
+}
+// Le client choisit un candidat proposé (« Je souhaite le rencontrer ») ou annule ce choix : la direction est prévenue par e-mail
+function mod_portail_cl_choisir(): void
+{
+  $c = mod_portail_compte();
+  $cid = (int)$c['client_id'];
+  $b = corps();
+  $aid = (int)($b['id'] ?? 0);
+  $p = mod_portail_partages($cid)[$aid] ?? null;
+  if (!$p || !$p['visible'] || $p['role'] !== 'candidat') throw new RuntimeException('Ce candidat n’est plus proposé.');
+  $choix = !empty($b['choix']) ? maintenant() : '';
+  db()->prepare('UPDATE m_portail_partages SET choix = ? WHERE client_id = ? AND agent_id = ?')->execute([$choix, $cid, $aid]);
+  $st = db()->prepare('SELECT (SELECT nom FROM clients WHERE id = ?) AS client, (SELECT nom FROM agents WHERE id = ?) AS agent');
+  $st->execute([$cid, $aid]);
+  $n = $st->fetch();
+  $quoi = $choix ? 'souhaite rencontrer' : 'ne souhaite plus rencontrer';
+  journal('equipe', "Espace client de {$n['client']} : $quoi le candidat {$n['agent']}");
+  envoyer_mail("Espace client — {$n['client']} $quoi {$n['agent']}",
+    "Bonjour,\n\n{$n['client']} $quoi le candidat {$n['agent']} (espace client, rubrique Équipe).\n" . ($choix ? "\nÀ faire : convenir de la date de l’entretien et l’indiquer dans la note du candidat (admin › Espace client).\n" : '') . "\nBDA Admin");
+  repondre(['ok' => true, 'choix' => $choix]);
 }
 function mod_portail_heures_agent(int $agentId, array $siteIds): float
 {
@@ -600,6 +630,7 @@ function mod_portail_adm_partages(): void
       'validite' => (string)$a['validite'], 'affecte' => in_array($aid, $affectes, true), 'actif' => (int)$a['actif'] === 1,
       'visible' => $partages[$aid]['visible'] ?? false, 'partages' => $partages[$aid]['docs'] ?? [],
       'role' => $partages[$aid]['role'] ?? ((int)$a['actif'] === 1 ? 'equipe' : 'candidat'), 'note' => $partages[$aid]['note'] ?? '',
+      'profil' => $partages[$aid]['profil'] ?? '', 'choix' => $partages[$aid]['choix'] ?? '',
       'docs' => array_map(fn ($x) => ['id' => (int)$x['id'], 'type' => MOD_PORTAIL_TYPES_PARTAGE[$x['type']] ?? $x['type'], 'nom' => (string)$x['nom'], 'ajoute' => substr((string)$x['ajoute'], 0, 10)], $d->fetchAll())];
   }
   // les agents du site d'abord, puis ceux déjà visibles, puis les autres
@@ -629,11 +660,12 @@ function mod_portail_adm_partage(): void
   $avant = mod_portail_partages($cid)[$aid] ?? ['role' => 'equipe', 'note' => ''];
   $role = array_key_exists('role', $b) ? (($b['role'] ?? '') === 'candidat' ? 'candidat' : 'equipe') : $avant['role'];
   $note = array_key_exists('note', $b) ? texte($b['note'], 200) : $avant['note'];
-  $db->prepare('INSERT INTO m_portail_partages (client_id, agent_id, visible, docs, role, note, par, maj) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(client_id, agent_id) DO UPDATE SET visible = excluded.visible, docs = excluded.docs, role = excluded.role, note = excluded.note, par = excluded.par, maj = excluded.maj')
-    ->execute([$cid, $aid, $visible, json_encode($ok), $role, $note, (string)($_SESSION['login'] ?? ''), maintenant()]);
+  $profil = array_key_exists('profil', $b) ? texte($b['profil'], 1500) : ($avant['profil'] ?? '');
+  $db->prepare('INSERT INTO m_portail_partages (client_id, agent_id, visible, docs, role, note, profil, par, maj) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(client_id, agent_id) DO UPDATE SET visible = excluded.visible, docs = excluded.docs, role = excluded.role, note = excluded.note, profil = excluded.profil, par = excluded.par, maj = excluded.maj')
+    ->execute([$cid, $aid, $visible, json_encode($ok), $role, $note, $profil, (string)($_SESSION['login'] ?? ''), maintenant()]);
   journal('equipe', "Espace client de {$n['client']} : dossier de {$n['agent']} " . ($visible ? 'partagé (' . count($ok) . ' document' . (count($ok) > 1 ? 's' : '') . ($role === 'candidat' ? ', en attente d’embauche' : '') . ')' : 'retiré'));
-  repondre(['ok' => true, 'visible' => (bool)$visible, 'docs' => $ok, 'role' => $role, 'note' => $note]);
+  repondre(['ok' => true, 'visible' => (bool)$visible, 'docs' => $ok, 'role' => $role, 'note' => $note, 'profil' => $profil, 'choix' => $avant['choix'] ?? '']);
 }
 function mod_portail_adm_depots(): void
 {

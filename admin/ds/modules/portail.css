@@ -76,6 +76,9 @@
 .pt-role label { display: grid; gap: 4px; font-size: 12px; }
 .pt-role select { min-width: 210px; }
 .pt-role__note { flex: 1 1 280px; }
+.pt-role__profil { flex: 1 1 100%; }
+.pt-role__profil[hidden] { display: none; }
+.pt-role__profil textarea { width: 100%; resize: vertical; font: inherit; }
 @media (max-width: 640px) { .pt-role { margin-left: 0; } }
 
 /* Rapport mensuel : résumé chiffré dans la fenêtre de préparation */

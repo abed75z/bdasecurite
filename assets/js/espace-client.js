@@ -915,6 +915,21 @@ const ETATS_CARTE = { valide: ['ok', 'Carte pro valide'], expiree: ['alerte', 'C
 const gerantDabord = (l) => [...l].sort((a, b) => (b.gerant ? 1 : 0) - (a.gerant ? 1 : 0));
 const mentionGerant = () => h('span', { class: 'mention-or' }, 'Gérant');
 const nbDocs = (a) => (a.docs.length ? pluriel(a.docs.length, 'document') : 'Dossier en cours');
+// Profil d'un candidat proposé : la 1re ligne sert de résumé (ex. « Espagnol C2 · carte pro jusqu'en 2031 »)
+const resumeProfil = (a) => String(a.profil || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+function panneauProfil(a) {
+  const lignes = String(a.profil || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const choisir = async (oui) => {
+    try { await api('mod.portail.candidat.choisir', { id: a.id, choix: oui ? 1 : 0 }); toast(oui ? 'C’est noté : la direction vous contacte pour organiser l’entretien.' : 'Votre choix est annulé.'); naviguer(); }
+    catch (e) { toast(e.message, true); }
+  };
+  const action = a.choix
+    ? h('div', { class: 'choix-cand' }, statut('ok', `Rencontre souhaitée le ${frDate(a.choix)}`), h('button', { class: 'btn btn--ghost', type: 'button', onclick: () => choisir(false) }, 'Annuler mon choix'))
+    : h('div', { class: 'choix-cand' }, h('button', { class: 'btn btn--nuit', type: 'button', onclick: () => choisir(true) }, ic('fleche'), 'Je souhaite rencontrer ce candidat'),
+      h('small', null, 'La direction vous propose ensuite une date d’entretien.'));
+  return panneau('Profil du candidat', h('small', null, 'Présenté par BDA Security Group'),
+    corpsP(lignes.length ? h('ul', { class: 'profil-cand' }, lignes.map((l) => h('li', null, l))) : h('p', { class: 'muet' }, 'Profil en cours de rédaction.'), action));
+}
 async function vueEquipe() {
   const { agents, candidats = [], suivi = [] } = await api('mod.portail.equipe');
   const personne = (a, clair) => h('div', { class: 'personne' }, h('i', { class: `initiales ${clair ? 'initiales--clair' : a.gerant ? 'initiales--or' : ''}` }, initiales(a.nom)),
@@ -934,9 +949,11 @@ async function vueEquipe() {
         if (a.gerant) tr.classList.add('ligne--or');
         return tr;
       })) : vide('Aucun dossier partagé', 'Les dossiers des agents affectés à votre site apparaîtront ici.')),
-    candidats.length ? panneau('En attente d’embauche', h('small', null, pluriel(candidats.length, 'candidat')),
-      tableau([['Candidat'], ['Rendez-vous', 'm-cache'], ['Dossier', 'm-cache'], ['', 'd']], candidats.map((a) => ligne(ouvrir(a), [
-        td([personne(a, true), h('small', { class: 'm-seul' }, [a.note, nbDocs(a)].filter(Boolean).join(' · '))]), td(a.note || '—', 'm-cache'), td(nbDocs(a), 'm-cache'), tdFleche()])))) : null,
+    candidats.length ? panneau('Candidats proposés', h('small', null, `${pluriel(candidats.length, 'candidat')} · ouvrez une fiche pour choisir`),
+      tableau([['Candidat'], ['Profil', 'm-cache'], ['Votre choix', 'm-cache'], ['', 'd']], candidats.map((a) => ligne(ouvrir(a), [
+        td([personne(a, true), h('small', { class: 'm-seul' }, [a.choix ? 'Rencontre souhaitée' : '', a.note, resumeProfil(a)].filter(Boolean).join(' · '))]),
+        td(resumeProfil(a) || a.note || '—', 'm-cache'),
+        td(a.choix ? statut('ok', 'Rencontre souhaitée') : a.note ? statut('attente', a.note) : '—', 'm-cache'), tdFleche()])))) : null,
     h('p', { class: 'note' }, 'Copies remises par BDA Security Group pour le contrôle de la prestation. Merci de ne pas les diffuser.'),
   ];
 }
@@ -953,11 +970,12 @@ async function vueAgent(id) {
     retour,
     h('section', { class: 'panneau' }, h('div', { class: 'agent-tete' },
       h('i', { class: `initiales initiales--grand ${candidat ? 'initiales--clair' : a.gerant ? 'initiales--or' : ''}` }, initiales(a.nom)),
-      h('div', { class: 'agent-tete__nom' }, h('span', { class: 'sur' }, candidat ? 'En attente d’embauche' : a.gerant ? 'Gérant · équipe sur site' : 'Équipe sur site'), h('h1', null, a.nom),
+      h('div', { class: 'agent-tete__nom' }, h('span', { class: 'sur' }, candidat ? 'Candidat proposé' : a.gerant ? 'Gérant · équipe sur site' : 'Équipe sur site'), h('h1', null, a.nom),
         h('span', null, a.gerant ? 'Dirigeant de BDA Security Group' : a.qualification)),
       a.verifier ? h('a', { class: 'btn', href: a.verifier, target: '_blank', rel: 'noopener' }, ic('bouclier'), 'Vérifier la carte en ligne') : null)),
     candidat && a.note ? h('section', { class: 'annonce' }, h('small', null, 'Rendez-vous'), h('b', null, a.note), h('p', null, 'Candidat présenté par BDA Security Group. Son embauche sera confirmée après l’entretien.')) : null,
-    panneau('Documents du dossier', h('small', null, docs.length ? `${pluriel(docs.length, 'document')} · cliquez pour ouvrir` : ''),
+    candidat ? panneauProfil(a) : null,
+    candidat && !docs.length ? null : panneau('Documents du dossier', h('small', null, docs.length ? `${pluriel(docs.length, 'document')} · cliquez pour ouvrir` : ''),
       docs.length ? tableau([['Document'], ['Ajouté le', 'm-cache'], ['', 'd']], docs.map((i) => ligne(() => apercu(i), [td(celluleDoc(i)), td(frDate(i.date), 'chiffre m-cache'),
         td(h('div', { class: 'actions' }, boutonTelecharger(i), h('span', { class: 'fleche' }, ic('fleche'))), 'd')])))
         : vide('Dossier en cours de constitution', 'Les pièces seront ajoutées ici par la direction.')),

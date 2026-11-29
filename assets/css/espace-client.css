@@ -218,6 +218,12 @@ a.kpi:hover::after { transform: scaleX(1); }
 .annonce small { grid-row: span 2; padding-top: 2px; color: var(--champagne); font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
 .annonce b { color: var(--encre); font-size: 14px; font-weight: 600; }
 .annonce p { color: var(--texte); font-size: 13.5px; white-space: pre-line; }
+/* Fiche d'un candidat proposé : profil en liste, puis le choix du client */
+.profil-cand { margin: 0 0 18px; padding: 0; list-style: none; border-top: 1px solid var(--filet); }
+.profil-cand li { padding: 10px 0; border-bottom: 1px solid var(--filet); color: var(--texte); font-size: 14px; line-height: 1.5; }
+.profil-cand li:first-child { color: var(--encre); font-weight: 600; }
+.choix-cand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.choix-cand small { color: var(--texte); font-size: 12.5px; }
 .grille { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
 .colonne { display: grid; gap: 24px; min-width: 0; }
 .presence { display: grid; gap: 0; }

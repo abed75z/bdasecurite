@@ -202,12 +202,14 @@ async function pageClient(ctx, id) {
     const visible = ligne.querySelector('input[data-visible]').checked;
     const role = ligne.querySelector('select[data-role]').value;
     const note = ligne.querySelector('input[data-note]').value.trim();
+    const profil = ligne.querySelector('textarea[data-profil]').value.trim();
     try {
-      const r = await api('mod.portail.partage.enregistrer', { client_id: id, agent_id: a.id, visible, docs, role, note });
-      a.visible = r.visible; a.partages = r.docs; a.role = r.role; a.note = r.note;
+      const r = await api('mod.portail.partage.enregistrer', { client_id: id, agent_id: a.id, visible, docs, role, note, profil });
+      a.visible = r.visible; a.partages = r.docs; a.role = r.role; a.note = r.note; a.profil = r.profil;
       ligne.classList.toggle('is-visible', r.visible);
       ligne.querySelector('.pt-role').hidden = !r.visible;
       ligne.querySelector('.pt-role__note').hidden = r.role !== 'candidat';
+      ligne.querySelector('.pt-role__profil').hidden = r.role !== 'candidat';
       toast(r.visible ? `${a.court} : dossier visible${r.role === 'candidat' ? ' en « En attente d’embauche »' : ''} (${pluriel(r.docs.length, 'document')}).` : `${a.court} : dossier caché pour ce client.`);
     } catch (e) { erreur(e); }
   };
@@ -219,7 +221,8 @@ async function pageClient(ctx, id) {
         h('label', { class: 'pt-bascule' }, bascule, h('span', { 'aria-hidden': 'true' })),
         h('span', { class: 'pt-agent__nom' }, h('b', null, a.nom), h('small', { class: 'muet' }, `${a.poste}${a.validite ? ` · carte pro valide jusqu’au ${dateLisible(a.validite)}` : ' · carte pro non renseignée'}`)),
         a.affecte ? h('span', { class: 'pastille pastille--payee' }, 'Sur son site') : null,
-        a.actif ? null : h('span', { class: 'pastille pastille--archivee' }, 'Pas encore embauché')),
+        a.actif ? null : h('span', { class: 'pastille pastille--archivee' }, 'Pas encore embauché'),
+        a.choix ? h('span', { class: 'pastille pastille--payee' }, `Choisi par le client le ${dateLisible(a.choix.slice(0, 10))}`) : null),
       // Où le client le voit : « Équipe sur site » ou « En attente d'embauche » (avec la date d'entretien)
       h('div', { class: 'pt-role', hidden: !a.visible },
         h('label', null, h('span', { class: 'muet' }, 'Affiché dans'),
@@ -227,7 +230,10 @@ async function pageClient(ctx, id) {
             h('option', { value: 'equipe', selected: a.role !== 'candidat' }, 'Équipe sur site'),
             h('option', { value: 'candidat', selected: a.role === 'candidat' }, 'En attente d’embauche'))),
         h('label', { class: 'pt-role__note', hidden: a.role !== 'candidat' }, h('span', { class: 'muet' }, 'Note pour le client'),
-          h('input', { class: 'input', 'data-note': '1', value: a.note || '', maxlength: 200, placeholder: 'Ex. : Entretien le vendredi 6 novembre à 15 h', onchange: () => enregistrer(a, ligne) }))),
+          h('input', { class: 'input', 'data-note': '1', value: a.note || '', maxlength: 200, placeholder: 'Ex. : Entretien le vendredi 6 novembre à 15 h', onchange: () => enregistrer(a, ligne) })),
+        // profil affiché au client (une info par ligne ; la 1re ligne sert de résumé dans la liste) : il peut ensuite choisir le candidat
+        h('label', { class: 'pt-role__profil', hidden: a.role !== 'candidat' }, h('span', { class: 'muet' }, 'Profil présenté au client (une information par ligne)'),
+          h('textarea', { class: 'input', 'data-profil': '1', rows: 5, maxlength: 1500, placeholder: 'Espagnol courant · carte pro valide jusqu’en 2031\nDiplômes : TFP APS, SSIAP 1, SST\nExpérience : …', onchange: () => enregistrer(a, ligne) }, a.profil || ''))),
       a.docs.length ? h('div', { class: 'pt-docs' }, a.docs.map((x) => h('label', { class: 'case pt-doc' },
         h('input', { type: 'checkbox', checked: a.partages.includes(x.id), 'data-doc': String(x.id), onchange: () => { if (!bascule.checked) bascule.checked = true; enregistrer(a, ligne); } }),
         h('span', null, h('b', null, x.type), h('small', { class: 'muet' }, x.nom)))))
